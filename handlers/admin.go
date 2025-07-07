@@ -7,6 +7,8 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"tindarr/db"
 	"tindarr/models"
 
@@ -273,7 +275,16 @@ func LoadMoviesFromRadarr(w http.ResponseWriter, r *http.Request) {
 				genreStr += ", " + m.Genres[i]
 			}
 		}
-		_, _ = db.DB.Exec("INSERT OR REPLACE INTO movies (id, instance_id, title, year, overview, poster, imdb_id, runtime, genre) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", m.ID, id, m.Title, m.Year, m.Overview, poster, m.ImdbID, m.Runtime, genreStr)
+		// Download poster image and store as blob
+		var coverImage []byte
+		if poster != "" {
+			resp, err := http.Get(poster)
+			if err == nil {
+				coverImage, _ = io.ReadAll(resp.Body)
+				resp.Body.Close()
+			}
+		}
+		_, _ = db.DB.Exec("INSERT OR REPLACE INTO movies (id, instance_id, title, year, overview, poster, imdb_id, runtime, genre, cover_image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", m.ID, id, m.Title, m.Year, m.Overview, poster, m.ImdbID, m.Runtime, genreStr, coverImage)
 	}
 	http.Redirect(w, r, "/admin/radarr?id="+id, http.StatusSeeOther)
 }
@@ -394,4 +405,79 @@ func getUsername(r *http.Request) string {
 		}
 	}
 	return ""
+}
+
+// Configurable concurrency for image population
+const imagePopulateConcurrency = 10
+
+// PopulateMovieImages downloads and stores cover images for movies missing them
+func PopulateMovieImages(instanceID string) {
+	log.Printf("Starting image population for instance %s", instanceID)
+	rows, err := db.DB.Query("SELECT id, poster FROM movies WHERE instance_id = ? AND (cover_image IS NULL OR length(cover_image) = 0)", instanceID)
+	if err != nil {
+		log.Printf("DB error: %v", err)
+		return
+	}
+	defer rows.Close()
+
+	type moviePoster struct {
+		ID     int
+		Poster string
+	}
+	var movies []moviePoster
+	for rows.Next() {
+		var m moviePoster
+		rows.Scan(&m.ID, &m.Poster)
+		if m.Poster != "" {
+			movies = append(movies, m)
+		}
+	}
+	total := len(movies)
+	log.Printf("%d movies to update", total)
+	if total == 0 {
+		log.Printf("No movies need image population.")
+		return
+	}
+	ch := make(chan moviePoster, total)
+	for _, m := range movies {
+		ch <- m
+	}
+	close(ch)
+	var wg sync.WaitGroup
+	var completed int64
+	for i := 0; i < imagePopulateConcurrency; i++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for m := range ch {
+				resp, err := http.Get(m.Poster)
+				if err == nil {
+					coverImage, _ := io.ReadAll(resp.Body)
+					resp.Body.Close()
+					_, err2 := db.DB.Exec("UPDATE movies SET cover_image = ? WHERE id = ?", coverImage, m.ID)
+					if err2 == nil {
+						c := atomic.AddInt64(&completed, 1)
+						percent := int(float64(c) / float64(total) * 100)
+						log.Printf("[Worker %d] Updated image for movie %d (%d/%d, %d%%)", worker, m.ID, c, total, percent)
+					} else {
+						log.Printf("[Worker %d] DB update error for movie %d: %v", worker, m.ID, err2)
+					}
+				} else {
+					log.Printf("[Worker %d] Download error for movie %d: %v", worker, m.ID, err)
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	log.Printf("Image population complete for instance %s", instanceID)
+}
+
+func PopulateImagesHandler(w http.ResponseWriter, r *http.Request) {
+	if !IsAdmin(r) {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	id := r.URL.Query().Get("id")
+	go PopulateMovieImages(id)
+	w.Write([]byte("Image population started in background. Check server logs for progress."))
 }

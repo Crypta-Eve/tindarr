@@ -1,10 +1,11 @@
 package handlers
 
 import (
+	"database/sql"
+	"encoding/base64"
 	"html/template"
 	"log"
 	"net/http"
-	"strconv"
 	"tindarr/db"
 	"tindarr/models"
 )
@@ -14,14 +15,15 @@ var userSelectInstanceTmpl = template.Must(template.ParseFiles("templates/base.t
 var userSwipeTmpl = template.Must(template.ParseFiles("templates/base.templ", "templates/user_swipe.templ"))
 
 type Movie struct {
-	ID       int
-	Title    string
-	Year     int
-	Overview string
-	Poster   string
-	ImdbID   string
-	Runtime  int    // in minutes
-	Genre    string // comma-separated or single string
+	ID         int
+	Title      string
+	Year       int
+	Overview   string
+	Poster     string
+	ImdbID     string
+	Runtime    int    // in minutes
+	Genre      string // comma-separated or single string
+	CoverImage []byte // cover image data, if present
 }
 
 type InstanceProgress struct {
@@ -31,10 +33,18 @@ type InstanceProgress struct {
 	Percent  int // 0-100
 }
 
-func UserDashboard(w http.ResponseWriter, r *http.Request) {
+func requireUserSession(w http.ResponseWriter, r *http.Request) (int, bool) {
 	userID, ok := GetUserID(r)
 	if !ok || userID == 0 {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return 0, false
+	}
+	return userID, true
+}
+
+func UserDashboard(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requireUserSession(w, r)
+	if !ok {
 		return
 	}
 	// List available Radarr instances for selection
@@ -82,9 +92,8 @@ func UserDashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func UserSelectInstancePage(w http.ResponseWriter, r *http.Request) {
-	userID, ok := GetUserID(r)
-	if !ok || userID == 0 {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	_, ok := requireUserSession(w, r)
+	if !ok {
 		return
 	}
 	rows, err := db.DB.Query("SELECT id, name, url FROM radarr_instances")
@@ -119,9 +128,8 @@ func UserSelectInstancePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func UserSelectInstancePost(w http.ResponseWriter, r *http.Request) {
-	userID, ok := GetUserID(r)
-	if !ok || userID == 0 {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	_, ok := requireUserSession(w, r)
+	if !ok {
 		return
 	}
 	r.ParseForm()
@@ -133,9 +141,8 @@ func UserSelectInstancePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func UserSwipePage(w http.ResponseWriter, r *http.Request) {
-	userID, ok := GetUserID(r)
-	if !ok || userID == 0 {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	userID, ok := requireUserSession(w, r)
+	if !ok {
 		return
 	}
 	instanceID, ok := getSelectedRadarrInstanceID(r)
@@ -148,22 +155,30 @@ func UserSwipePage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Println(err)
 	}
+	var coverImageBase64 string
+	if movie != nil && len(movie.CoverImage) > 0 {
+		coverImageBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(movie.CoverImage)
+	}
+	if movie != nil && len(movie.CoverImage) == 0 {
+		log.Printf("User %d loaded swipe for movie %d and image was not in DB (using URL: %s)", userID, movie.ID, movie.Poster)
+	}
 	data := struct {
-		Username string
-		IsAdmin  bool
-		Movie    *Movie
+		Username         string
+		IsAdmin          bool
+		Movie            *Movie
+		CoverImageBase64 template.URL
 	}{
-		Username: getUsername(r),
-		IsAdmin:  IsAdmin(r),
-		Movie:    movie,
+		Username:         getUsername(r),
+		IsAdmin:          IsAdmin(r),
+		Movie:            movie,
+		CoverImageBase64: template.URL(coverImageBase64),
 	}
 	userSwipeTmpl.Execute(w, data)
 }
 
 func UserSwipePost(w http.ResponseWriter, r *http.Request) {
-	userID, ok := GetUserID(r)
-	if !ok || userID == 0 {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	userID, ok := requireUserSession(w, r)
+	if !ok {
 		return
 	}
 	instanceID, ok := getSelectedRadarrInstanceID(r)
@@ -180,33 +195,25 @@ func UserSwipePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func getNextMovieForUser(userID int, instanceID string) (*Movie, error) {
-	// Get movies user hasn't swiped on
-	rows, err := db.DB.Query("SELECT movie_id FROM user_swipes WHERE user_id = ? AND instance_id = ?", userID, instanceID)
-	if err != nil {
-		return nil, err
+	// Fetch one random movie the user hasn't swiped on
+	row := db.DB.QueryRow(`
+		SELECT id, title, year, overview, poster, imdb_id, runtime, genre, cover_image
+		FROM movies m
+		WHERE m.instance_id = ?
+		AND NOT EXISTS (
+			SELECT 1 FROM user_swipes us WHERE us.user_id = ? AND us.instance_id = ? AND us.movie_id = m.id
+		)
+		ORDER BY RANDOM() LIMIT 1
+	`, instanceID, userID, instanceID)
+	var m Movie
+	err := row.Scan(&m.ID, &m.Title, &m.Year, &m.Overview, &m.Poster, &m.ImdbID, &m.Runtime, &m.Genre, &m.CoverImage)
+	if err == nil {
+		return &m, nil
 	}
-	defer rows.Close()
-	swiped := map[string]bool{}
-	for rows.Next() {
-		var mid string
-		rows.Scan(&mid)
-		swiped[mid] = true
+	if err == sql.ErrNoRows {
+		return nil, nil // No more movies
 	}
-	// Fetch movies from local DB in random order
-	rows2, err := db.DB.Query("SELECT id, title, year, overview, poster, imdb_id, runtime, genre FROM movies WHERE instance_id = ? ORDER BY RANDOM()", instanceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows2.Close()
-	for rows2.Next() {
-		var m Movie
-		rows2.Scan(&m.ID, &m.Title, &m.Year, &m.Overview, &m.Poster, &m.ImdbID, &m.Runtime, &m.Genre)
-		mid := strconv.Itoa(m.ID)
-		if !swiped[mid] {
-			return &m, nil
-		}
-	}
-	return nil, nil // No more movies
+	return nil, err
 }
 
 func getSelectedRadarrInstanceID(r *http.Request) (string, bool) {

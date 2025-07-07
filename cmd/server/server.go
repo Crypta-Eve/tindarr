@@ -60,6 +60,8 @@ func main() {
 		}
 	})
 
+	http.HandleFunc("/admin/populate-images", handlers.PopulateImagesHandler)
+
 	log.Println("Starting Tindarr server on :8080...")
 	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
 	log.Fatal(http.ListenAndServe(":8080", nil))

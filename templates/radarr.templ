@@ -18,7 +18,7 @@
 </form>
 <table class="table table-bordered">
   <thead>
-    <tr><th>ID</th><th>Name</th><th>URL</th><th>API Key</th><th>Actions</th><th>Test</th><th>Load Movies</th></tr>
+    <tr><th>ID</th><th>Name</th><th>URL</th><th>API Key</th><th>Actions</th><th>Test</th><th>Actions</th></tr>
   </thead>
   <tbody>
     {{ range .Instances }}
@@ -37,6 +37,7 @@
         </td>
         <td>
           <a href="/admin/radarr/load-movies?id={{ .ID }}" class="btn btn-warning btn-sm">Load Movies</a>
+          <a href="/admin/populate-images?id={{ .ID }}" class="btn btn-secondary btn-sm ms-1">Populate Images</a>
         </td>
       </form>
     </tr>

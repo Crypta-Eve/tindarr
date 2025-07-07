@@ -74,7 +74,8 @@ func createTables() {
 		poster TEXT,
 		imdb_id TEXT,
 		runtime INTEGER,
-		genre TEXT
+		genre TEXT,
+		cover_image BLOB
 	);`
 	_, err = DB.Exec(movieTable)
 	if err != nil {

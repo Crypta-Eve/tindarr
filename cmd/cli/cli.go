@@ -14,6 +14,7 @@ func main() {
 	resetAdmin := flag.Bool("reset-admin", false, "Reset the admin password")
 	newPassword := flag.String("password", "", "New password for admin (required with --reset-admin)")
 	dropTables := flag.Bool("drop-tables", false, "Drop user_swipes and movies tables")
+	removeImages := flag.Bool("remove-images", false, "Remove all cover images from the database")
 	flag.Parse()
 
 	if *resetAdmin {
@@ -45,5 +46,15 @@ func main() {
 		return
 	}
 
-	fmt.Println("No command provided. Use --reset-admin --password <newpassword> or --drop-tables.")
+	if *removeImages {
+		db.InitDB("tindarr.db")
+		_, err := db.DB.Exec("UPDATE movies SET cover_image = NULL")
+		if err != nil {
+			log.Fatal("Failed to remove images:", err)
+		}
+		fmt.Println("All cover images removed from the database.")
+		return
+	}
+
+	fmt.Println("No command provided. Use --reset-admin --password <newpassword>, --drop-tables, or --remove-images.")
 }
