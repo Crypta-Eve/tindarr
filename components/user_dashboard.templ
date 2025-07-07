@@ -1,0 +1,36 @@
+package components
+
+import "tindarr/models"
+
+//go:generate templ generate
+
+templ UserDashboard(username string, isAdmin bool, instances []models.RadarrInstance, progress map[int]struct{Swiped, Total int}) {
+  <h2>User Dashboard</h2>
+  <p>Welcome, {username}!</p>
+  <p>Select an instance to continue:</p>
+  <div class="row">
+    {for _, inst := range instances}
+      <div class="col-md-4 mb-4">
+        <div class="card h-100">
+          <div class="card-body">
+            <h5 class="card-title">{inst.Name}</h5>
+            <p class="card-text"><b>URL:</b> {inst.URL}</p>
+            {p := progress[inst.ID]}
+            <div class="mb-2">
+              <span class="badge bg-secondary">{p.Swiped}/{p.Total} swiped</span>
+            </div>
+            <div class="progress mb-2" style="height: 18px;">
+              <div class="progress-bar" role="progressbar" style="width: {if p.Total > 0}{(float64(p.Swiped)/float64(p.Total))*100:.0f}%{else}0%{end};" aria-valuenow="{p.Swiped}" aria-valuemin="0" aria-valuemax="{p.Total}">
+                {if p.Total > 0}{(float64(p.Swiped)/float64(p.Total))*100:.0f}%{else}0%{end}
+              </div>
+            </div>
+            <form method="POST" action="/user/select-instance">
+              <input type="hidden" name="id" value="{inst.ID}">
+              <button type="submit" class="btn btn-primary">Select</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    {end}
+  </div>
+}

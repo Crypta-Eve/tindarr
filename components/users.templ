@@ -1,0 +1,46 @@
+package components
+
+import "tindarr/models"
+
+templ UsersPage(username string, isAdmin bool, users []models.User) {
+  <h2>Manage Users</h2>
+  <form method="POST" action="/admin/users/create" class="mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-auto">
+        <input type="text" name="username" class="form-control" placeholder="Username" required />
+      </div>
+      <div class="col-auto">
+        <input type="password" name="password" class="form-control" placeholder="Password" required />
+      </div>
+      <div class="col-auto">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="is_admin" id="is_admin" />
+          <label class="form-check-label" for="is_admin">Admin</label>
+        </div>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-success">Add User</button>
+      </div>
+    </div>
+  </form>
+  <table class="table table-bordered">
+    <thead>
+      <tr><th>ID</th><th>Username</th><th>Admin</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+      {for _, u := range users}
+      <tr>
+        <form method="POST" action="/admin/users/update">
+          <td><input type="hidden" name="id" value={u.ID} />{u.ID}</td>
+          <td><input type="text" name="username" value={u.Username} class="form-control" /></td>
+          <td><input type="checkbox" name="is_admin" {if u.IsAdmin}checked{end} /></td>
+          <td>
+            <button type="submit" class="btn btn-primary btn-sm">Update</button>
+            <a href={"/admin/users/delete?id=" + itoa(u.ID)} class="btn btn-danger btn-sm">Delete</a>
+          </td>
+        </form>
+      </tr>
+      {end}
+    </tbody>
+  </table>
+}

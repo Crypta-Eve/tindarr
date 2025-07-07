@@ -1,0 +1,107 @@
+{{ define "content" }}
+<h2 class="text-center mb-4">Movie Discovery</h2>
+<div class="d-flex justify-content-center align-items-center" style="min-height:60vh;">
+  {{ if .Movie }}
+  <div class="row w-100 flex-nowrap justify-content-center align-items-center" style="max-width:900px;">
+    <div class="col-12 col-md-5 d-flex justify-content-center align-items-center mb-3 mb-md-0">
+      <div id="posterContainer" class="shadow rounded overflow-hidden bg-dark" style="width:100%;max-width:320px;aspect-ratio:2/3;display:flex;align-items:center;justify-content:center;">
+        <img id="moviePoster" src="{{ .Movie.Poster }}" alt="Poster" class="img-fluid w-100 h-100 object-fit-cover" style="object-fit:cover;max-height:480px;">
+      </div>
+    </div>
+    <div class="col-12 col-md-7 d-flex align-items-center">
+      <div class="card w-100 shadow" style="min-height:320px;">
+        <div class="card-body d-flex flex-column justify-content-between h-100">
+          <div>
+            <h3 class="card-title">{{ .Movie.Title }}</h3>
+            <p class="mb-1"><b>Year:</b> {{ .Movie.Year }}</p>
+            <p class="mb-1"><b>Runtime:</b> {{ if gt .Movie.Runtime 0 }}{{ .Movie.Runtime }} min{{ else }}—{{ end }}</p>
+            <p class="mb-1"><b>Genre:</b> {{ .Movie.Genre }}</p>
+            <p class="mb-2"><b>Overview:</b> {{ .Movie.Overview }}</p>
+            <div class="mb-2">
+              {{ if .Movie.ImdbID }}
+                <a href="https://www.imdb.com/title/{{ .Movie.ImdbID }}" target="_blank" class="btn btn-outline-secondary btn-sm me-2">IMDB</a>
+              {{ end }}
+              <a href="https://www.youtube.com/results?search_query={{ .Movie.Title | urlquery }}+trailer" target="_blank" class="btn btn-outline-danger btn-sm">YouTube Trailer</a>
+            </div>
+          </div>
+          <form id="swipeForm" method="POST" action="/user/swipe" class="mt-3 d-flex justify-content-between">
+            <input type="hidden" name="movie_id" value="{{ .Movie.ID }}">
+            <button id="passBtn" name="swipe" value="no" class="btn btn-danger btn-lg flex-fill me-2" style="max-width:48%;">👎 Pass</button>
+            <button id="likeBtn" name="swipe" value="yes" class="btn btn-success btn-lg flex-fill ms-2" style="max-width:48%;">👍 Like</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    let swipeCooldown = false;
+    const SWIPE_ANIMATION_MS = 600;
+    function animateSwipe(direction) {
+      const poster = document.getElementById('posterContainer');
+      if (!poster) return;
+      poster.classList.remove('swipe-left', 'swipe-right');
+      void poster.offsetWidth; // force reflow
+      if (direction === 'left') {
+        poster.classList.add('swipe-left');
+      } else if (direction === 'right') {
+        poster.classList.add('swipe-right');
+      }
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+      function handleSwipe(direction) {
+        if (swipeCooldown) return;
+        swipeCooldown = true;
+        animateSwipe(direction);
+        setTimeout(function() {
+          swipeCooldown = false;
+          document.getElementById('swipeForm').submit();
+        }, SWIPE_ANIMATION_MS);
+      }
+      document.getElementById('passBtn').addEventListener('click', function(e) {
+        if (swipeCooldown) { e.preventDefault(); return false; }
+        e.preventDefault();
+        handleSwipe('left');
+        return false;
+      });
+      document.getElementById('likeBtn').addEventListener('click', function(e) {
+        if (swipeCooldown) { e.preventDefault(); return false; }
+        e.preventDefault();
+        handleSwipe('right');
+        return false;
+      });
+      document.addEventListener('keydown', function(e) {
+        if (swipeCooldown) return;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleSwipe('left');
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleSwipe('right');
+        }
+      });
+    });
+  </script>
+  <style>
+    .swipe-left {
+      animation: swipeLeft 0.6s forwards;
+    }
+    .swipe-right {
+      animation: swipeRight 0.6s forwards;
+    }
+    @keyframes swipeLeft {
+      to { transform: translateX(-400px) rotate(-15deg); opacity: 0.2; }
+    }
+    @keyframes swipeRight {
+      to { transform: translateX(400px) rotate(15deg); opacity: 0.2; }
+    }
+    @media (max-width: 767px) {
+      .row.flex-nowrap { flex-direction: column !important; }
+      .col-md-5, .col-md-7 { max-width: 100% !important; flex: 0 0 100% !important; }
+      .card { min-height: 0 !important; }
+    }
+  </style>
+  {{ else }}
+  <div class="alert alert-info text-center w-100">No more movies to show!</div>
+  {{ end }}
+</div>
+{{ end }}

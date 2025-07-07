@@ -1,0 +1,19 @@
+{{ define "content" }}
+<h2>Choose an Instance</h2>
+<div class="row">
+  {{ range .Instances }}
+  <div class="col-md-4 mb-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title">{{ .Name }}</h5>
+        <p class="card-text"><b>URL:</b> {{ .URL }}</p>
+        <form method="POST" action="/user/select-instance">
+          <input type="hidden" name="id" value="{{ .ID }}">
+          <button type="submit" class="btn btn-primary">Select</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}

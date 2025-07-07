@@ -1,0 +1,29 @@
+{{ define "content" }}
+<h2>User Dashboard</h2>
+<p>Welcome, {{ .Username }}!</p>
+<p>Select an instance to continue:</p>
+<div class="row">
+  {{ range .Progress }}
+  <div class="col-md-4 mb-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title">{{ .Instance.Name }}</h5>
+        <p class="card-text"><b>URL:</b> {{ .Instance.URL }}</p>
+        <div class="mb-2">
+          <span class="badge bg-secondary">{{ .Swiped }}/{{ .Total }} swiped</span>
+        </div>
+        <div class="progress mb-2" style="height: 18px;">
+          <div class="progress-bar" role="progressbar" style="width: {{ .Percent }}%;" aria-valuenow="{{ .Swiped }}" aria-valuemin="0" aria-valuemax="{{ .Total }}">
+            {{ .Percent }}%
+          </div>
+        </div>
+        <form method="POST" action="/user/select-instance">
+          <input type="hidden" name="id" value="{{ .Instance.ID }}">
+          <button type="submit" class="btn btn-primary">Select</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {{ end }}
+</div>
+{{ end }}

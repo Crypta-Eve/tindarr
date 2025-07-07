@@ -1,0 +1,50 @@
+package components
+
+import "tindarr/models"
+
+templ RadarrPage(username string, isAdmin bool, instances []models.RadarrInstance) {
+  <h2>Manage Radarr Instances</h2>
+  <form method="POST" action="/admin/radarr/create" class="mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-auto">
+        <input type="text" name="name" class="form-control" placeholder="Instance Name" required />
+      </div>
+      <div class="col-auto">
+        <input type="text" name="url" class="form-control" placeholder="URL" required />
+      </div>
+      <div class="col-auto">
+        <input type="text" name="api_key" class="form-control" placeholder="API Key" required />
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-success">Add Instance</button>
+      </div>
+    </div>
+  </form>
+  <table class="table table-bordered">
+    <thead>
+      <tr><th>ID</th><th>Name</th><th>URL</th><th>API Key</th><th>Actions</th><th>Test</th><th>Load Movies</th></tr>
+    </thead>
+    <tbody>
+      {for _, inst := range instances}
+      <tr>
+        <form method="POST" action="/admin/radarr/update">
+          <td><input type="hidden" name="id" value={inst.ID} />{inst.ID}</td>
+          <td><input type="text" name="name" value={inst.Name} class="form-control" /></td>
+          <td><input type="text" name="url" value={inst.URL} class="form-control" /></td>
+          <td><input type="text" name="api_key" value={inst.APIKey} class="form-control" /></td>
+          <td>
+            <button type="submit" class="btn btn-primary btn-sm">Update</button>
+            <a href={"/admin/radarr/delete?id=" + itoa(inst.ID)} class="btn btn-danger btn-sm">Delete</a>
+          </td>
+          <td>
+            <button type="button" class="btn btn-info btn-sm" hx-get={"/admin/radarr/test?id=" + itoa(inst.ID)} hx-trigger="click" hx-target="this" hx-swap="outerHTML">Test</button>
+          </td>
+          <td>
+            <a href={"/admin/radarr/load-movies?id=" + itoa(inst.ID)} class="btn btn-warning btn-sm">Load Movies</a>
+          </td>
+        </form>
+      </tr>
+      {end}
+    </tbody>
+  </table>
+}

@@ -1,0 +1,37 @@
+{{ define "content" }}
+<h2>Instance Dashboard: {{ .Instance.Name }}</h2>
+<p><b>URL:</b> {{ .Instance.URL }}</p>
+<a href="/admin" class="btn btn-secondary mb-3">Back to Admin Dashboard</a>
+
+<table class="table table-bordered table-striped">
+  <thead>
+    <tr>
+      <th>Movie Title</th>
+      <th>Year</th>
+      <th>IMDB</th>
+      {{ range .Users }}
+        <th>{{ .Username }}</th>
+      {{ end }}
+    </tr>
+  </thead>
+  <tbody>
+    {{ range .Movies }}
+    <tr>
+      <td>{{ .Title }}</td>
+      <td>{{ .Year }}</td>
+      <td>
+        {{ if .ImdbID }}
+          <a href="https://www.imdb.com/title/{{ .ImdbID }}" target="_blank">IMDB</a>
+        {{ end }}
+      </td>
+      {{ range $.Users }}
+        <td>
+          {{ $swipe := $.Swipes .ID }}
+          {{ if eq $swipe "yes" }}<span class="text-success">👍</span>{{ else if eq $swipe "no" }}<span class="text-danger">👎</span>{{ else }}<span class="text-muted">—</span>{{ end }}
+        </td>
+      {{ end }}
+    </tr>
+    {{ end }}
+  </tbody>
+</table>
+{{ end }}
